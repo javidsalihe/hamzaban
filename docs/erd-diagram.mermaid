@@ -1,0 +1,536 @@
+%% ERD نسخه ۲ - پلتفرم دایرکتوری فارسی‌زبانان اروپا
+%% فقط ستون‌های کلیدی نشان داده شده؛ جزئیات کامل در database-schema.md
+%% جدول‌های [رزرو] (پرداخت، فاکتور، نوبت‌دهی، چت و ...) در ERD نیستند و در بخش ۹.۶ و ۱۱ سند آمده‌اند
+%% جدول‌های کتابخانه‌ها (django_*, auth_*, token_blacklist_*) در بخش ۱۶ سند آمده‌اند
+erDiagram
+
+    %% ---------- زبان و جغرافیا ----------
+    LANGUAGES {
+        bigint id PK
+        string code UK "fa, fa-AF, de, en"
+        string direction "ltr, rtl"
+        bigint fallback_language_id FK
+        boolean is_default
+    }
+    COUNTRIES {
+        bigint id PK
+        string iso2 UK
+        string currency_code
+        string launch_status "hidden, coming_soon, live"
+    }
+    COUNTRY_TRANSLATIONS {
+        bigint id PK
+        bigint country_id FK
+        bigint language_id FK
+        string name
+        string slug
+    }
+    ADMINISTRATIVE_AREAS {
+        bigint id PK
+        bigint country_id FK
+        bigint parent_id FK
+        tinyint level
+        string type_code
+        string path "materialized path"
+    }
+    ADMINISTRATIVE_AREA_TRANSLATIONS {
+        bigint id PK
+        bigint area_id FK
+        bigint language_id FK
+        string name
+        string slug
+    }
+    ADDRESSES {
+        bigint id PK
+        bigint country_id FK
+        bigint admin_area_id FK
+        string postal_code
+        decimal latitude
+        decimal longitude
+        point location "spatial index"
+    }
+
+    %% ---------- کاربران و حقوقی ----------
+    USERS {
+        bigint id PK
+        string uuid UK
+        string email UK
+        bigint preferred_language_id FK
+        datetime email_verified_at
+        datetime anonymized_at
+    }
+    USER_IDENTITIES {
+        bigint id PK
+        bigint user_id FK
+        string provider
+        string provider_user_id
+    }
+    USER_TOKENS {
+        bigint id PK
+        bigint user_id FK
+        string token_hash UK
+        string token_type
+        datetime expires_at
+    }
+    LEGAL_DOCUMENTS {
+        bigint id PK
+        string doc_type
+        bigint language_id FK
+        string version
+    }
+    USER_CONSENTS {
+        bigint id PK
+        bigint user_id FK
+        bigint legal_document_id FK
+        string consent_type
+        boolean is_granted
+        datetime recorded_at
+    }
+    DATA_SUBJECT_REQUESTS {
+        bigint id PK
+        bigint user_id FK
+        bigint business_id FK
+        string request_type
+        string status
+        datetime due_at
+    }
+
+    %% ---------- دسته و تگ ----------
+    BUSINESS_CATEGORIES {
+        bigint id PK
+        string code UK
+        bigint parent_id FK
+        string schema_org_type
+    }
+    BUSINESS_CATEGORY_TRANSLATIONS {
+        bigint id PK
+        bigint category_id FK
+        bigint language_id FK
+        string name
+        string slug
+    }
+    BUSINESS_CATEGORY_ALIASES {
+        bigint id PK
+        bigint category_id FK
+        bigint language_id FK
+        string alias
+    }
+    TAGS {
+        bigint id PK
+        string code UK
+        string tag_group
+    }
+    TAG_TRANSLATIONS {
+        bigint id PK
+        bigint tag_id FK
+        bigint language_id FK
+        string name
+        string slug
+    }
+    TAG_ALIASES {
+        bigint id PK
+        bigint tag_id FK
+        bigint language_id FK
+        string alias
+    }
+
+    %% ---------- کسب‌وکار ----------
+    IMPORT_BATCHES {
+        bigint id PK
+        string name
+        bigint imported_by_user_id FK
+        datetime rolled_back_at
+    }
+    BUSINESSES {
+        bigint id PK
+        string uuid UK
+        bigint operating_country_id FK
+        string status
+        string operational_status
+        string source
+        bigint import_batch_id FK
+        int rating_sum
+        int review_count
+        decimal average_rating "generated"
+        datetime verified_at
+        datetime deleted_at
+    }
+    BUSINESS_TRANSLATIONS {
+        bigint id PK
+        bigint business_id FK
+        bigint language_id FK
+        string name
+        string slug
+        string translation_source
+        boolean is_original
+        text search_text "fulltext + embeddings"
+    }
+    BUSINESS_BRANCHES {
+        bigint id PK
+        bigint business_id FK
+        bigint address_id FK
+        string branch_type "physical, online, mobile"
+        boolean is_main
+        string address_display
+        string hours_mode
+    }
+    BUSINESS_BRANCH_TRANSLATIONS {
+        bigint id PK
+        bigint branch_id FK
+        bigint language_id FK
+        string name
+    }
+    BRANCH_SERVICE_AREAS {
+        bigint id PK
+        bigint branch_id FK
+        bigint area_id FK
+    }
+    BUSINESS_LANGUAGES {
+        bigint id PK
+        bigint business_id FK
+        bigint language_id FK
+    }
+    BUSINESS_CATEGORY_MAP {
+        bigint id PK
+        bigint business_id FK
+        bigint category_id FK
+        boolean is_primary
+    }
+    BUSINESS_TAGS {
+        bigint id PK
+        bigint business_id FK
+        bigint tag_id FK
+    }
+
+    %% ---------- تماس ----------
+    CONTACT_TYPES {
+        bigint id PK
+        string code UK "phone, whatsapp, instagram"
+        string kind
+        bigint required_feature_id FK "gate for paid"
+    }
+    CONTACT_TYPE_TRANSLATIONS {
+        bigint id PK
+        bigint contact_type_id FK
+        bigint language_id FK
+        string name
+    }
+    CONTACT_METHODS {
+        bigint id PK
+        bigint business_id FK
+        bigint branch_id FK
+        bigint contact_type_id FK
+        string value
+        boolean is_primary
+        boolean is_public
+    }
+
+    %% ---------- رسانه، ساعت کاری، منو ----------
+    BUSINESS_MEDIA {
+        bigint id PK
+        bigint business_id FK
+        bigint branch_id FK
+        string media_type
+        string purpose
+        string file_key
+        string moderation_status
+    }
+    BUSINESS_MEDIA_TRANSLATIONS {
+        bigint id PK
+        bigint media_id FK
+        bigint language_id FK
+        string alt_text
+    }
+    OPENING_HOURS {
+        bigint id PK
+        bigint branch_id FK
+        tinyint day_of_week
+        time opens_at
+        time closes_at
+    }
+    OPENING_HOUR_EXCEPTIONS {
+        bigint id PK
+        bigint branch_id FK
+        date exception_date
+        boolean is_closed
+    }
+    OFFERINGS {
+        bigint id PK
+        bigint business_id FK
+        bigint branch_id FK
+        string offering_kind "menu_item, product, service"
+        decimal price_amount
+        string currency_code
+    }
+    OFFERING_TRANSLATIONS {
+        bigint id PK
+        bigint offering_id FK
+        bigint language_id FK
+        string name
+        string search_aliases
+    }
+    OFFERING_TAGS {
+        bigint id PK
+        bigint offering_id FK
+        bigint tag_id FK
+    }
+
+    %% ---------- مالکیت و تأیید ----------
+    BUSINESS_MEMBERS {
+        bigint id PK
+        bigint business_id FK
+        bigint user_id FK
+        string role "owner, manager, staff"
+        string status
+    }
+    BUSINESS_BRANCH_ACCESS {
+        bigint id PK
+        bigint member_id FK
+        bigint branch_id FK
+    }
+    BUSINESS_VERIFICATIONS {
+        bigint id PK
+        bigint business_id FK
+        bigint requested_by_user_id FK
+        string purpose "ownership_claim, verified_badge"
+        string status
+        bigint reviewed_by_user_id FK
+    }
+    BUSINESS_VERIFICATION_FILES {
+        bigint id PK
+        bigint verification_id FK
+        string file_key "private storage"
+        datetime delete_after
+    }
+
+    %% ---------- نظرات و گزارش ----------
+    REVIEWS {
+        bigint id PK
+        string uuid UK
+        bigint business_id FK
+        bigint branch_id FK
+        bigint user_id FK
+        tinyint rating
+        string status
+        datetime deleted_at
+    }
+    REVIEW_REPLIES {
+        bigint id PK
+        bigint review_id FK
+        bigint author_user_id FK
+        string status
+    }
+    REPORT_REASONS {
+        bigint id PK
+        string code UK
+        string applies_to
+    }
+    REPORT_REASON_TRANSLATIONS {
+        bigint id PK
+        bigint reason_id FK
+        bigint language_id FK
+        string name
+    }
+    REPORTS {
+        bigint id PK
+        string uuid UK
+        bigint reporter_user_id FK
+        bigint business_id FK
+        bigint review_id FK
+        bigint media_id FK
+        bigint contact_method_id FK
+        bigint reason_id FK
+        string status
+    }
+
+    %% ---------- درآمدزایی ----------
+    FEATURES {
+        bigint id PK
+        string code UK "contact.whatsapp, media.max_images"
+        string value_type
+        string default_value
+    }
+    FEATURE_TRANSLATIONS {
+        bigint id PK
+        bigint feature_id FK
+        bigint language_id FK
+        string name
+    }
+    SUBSCRIPTION_PLANS {
+        bigint id PK
+        string code UK "free, premium"
+        boolean is_public
+    }
+    SUBSCRIPTION_PLAN_TRANSLATIONS {
+        bigint id PK
+        bigint plan_id FK
+        bigint language_id FK
+        string name
+    }
+    PLAN_FEATURES {
+        bigint id PK
+        bigint plan_id FK
+        bigint feature_id FK
+        string value
+    }
+    BUSINESS_FEATURE_OVERRIDES {
+        bigint id PK
+        bigint business_id FK
+        bigint feature_id FK
+        string value
+        datetime valid_until
+        string reason "grandfathered, promo, trial"
+    }
+    BUSINESS_SUBSCRIPTIONS {
+        bigint id PK
+        bigint business_id FK
+        bigint plan_id FK
+        string status
+        datetime current_period_end
+    }
+    BUSINESS_STATS_DAILY {
+        bigint business_id PK, FK
+        date stat_date PK
+        string metric_code PK
+        int stat_count
+    }
+
+    %% ---------- جستجو و سیستم ----------
+    SEARCH_INDEX_STATUS {
+        bigint id PK
+        string entity_type
+        bigint entity_id
+        bigint language_id FK
+        string embedding_model
+        string content_hash
+        string status
+    }
+    SEARCH_QUERY_LOG {
+        bigint id PK
+        string query_text
+        bigint language_id FK
+        bigint clicked_business_id FK
+        int results_count
+    }
+    SLUG_REDIRECTS {
+        bigint id PK
+        string entity_type
+        bigint entity_id
+        bigint language_id FK
+        string old_slug
+    }
+    AUDIT_LOGS {
+        bigint id PK
+        bigint actor_user_id FK
+        string action
+        string entity_type
+        bigint entity_id
+    }
+
+    %% ================= روابط =================
+    LANGUAGES |o--o{ LANGUAGES : "fallback"
+    LANGUAGES ||--o{ COUNTRY_TRANSLATIONS : "text in"
+    COUNTRIES ||--o{ COUNTRY_TRANSLATIONS : "has"
+    COUNTRIES ||--o{ ADMINISTRATIVE_AREAS : "contains"
+    ADMINISTRATIVE_AREAS |o--o{ ADMINISTRATIVE_AREAS : "parent of"
+    ADMINISTRATIVE_AREAS ||--o{ ADMINISTRATIVE_AREA_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ ADMINISTRATIVE_AREA_TRANSLATIONS : "text in"
+    COUNTRIES ||--o{ ADDRESSES : "located in"
+    ADMINISTRATIVE_AREAS |o--o{ ADDRESSES : "deepest area"
+
+    LANGUAGES |o--o{ USERS : "prefers"
+    USERS ||--o{ USER_IDENTITIES : "signs in with"
+    USERS ||--o{ USER_TOKENS : "owns"
+    LANGUAGES ||--o{ LEGAL_DOCUMENTS : "written in"
+    LEGAL_DOCUMENTS |o--o{ USER_CONSENTS : "accepted"
+    USERS ||--o{ USER_CONSENTS : "gives"
+    USERS |o--o{ DATA_SUBJECT_REQUESTS : "files"
+    BUSINESSES |o--o{ DATA_SUBJECT_REQUESTS : "concerns"
+
+    BUSINESS_CATEGORIES |o--o{ BUSINESS_CATEGORIES : "parent of"
+    BUSINESS_CATEGORIES ||--o{ BUSINESS_CATEGORY_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ BUSINESS_CATEGORY_TRANSLATIONS : "text in"
+    BUSINESS_CATEGORIES ||--o{ BUSINESS_CATEGORY_ALIASES : "has"
+    LANGUAGES ||--o{ BUSINESS_CATEGORY_ALIASES : "text in"
+    TAGS ||--o{ TAG_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ TAG_TRANSLATIONS : "text in"
+    TAGS ||--o{ TAG_ALIASES : "has"
+    LANGUAGES ||--o{ TAG_ALIASES : "text in"
+
+    USERS ||--o{ IMPORT_BATCHES : "imports"
+    IMPORT_BATCHES |o--o{ BUSINESSES : "source of"
+    COUNTRIES ||--o{ BUSINESSES : "operates in"
+    BUSINESSES ||--o{ BUSINESS_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ BUSINESS_TRANSLATIONS : "text in"
+    BUSINESSES ||--o{ BUSINESS_BRANCHES : "has"
+    ADDRESSES |o--o{ BUSINESS_BRANCHES : "located at"
+    BUSINESS_BRANCHES ||--o{ BUSINESS_BRANCH_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ BUSINESS_BRANCH_TRANSLATIONS : "text in"
+    BUSINESS_BRANCHES ||--o{ BRANCH_SERVICE_AREAS : "serves"
+    ADMINISTRATIVE_AREAS ||--o{ BRANCH_SERVICE_AREAS : "served by"
+    BUSINESSES ||--o{ BUSINESS_LANGUAGES : "speaks"
+    LANGUAGES ||--o{ BUSINESS_LANGUAGES : "spoken at"
+    BUSINESSES ||--o{ BUSINESS_CATEGORY_MAP : "in"
+    BUSINESS_CATEGORIES ||--o{ BUSINESS_CATEGORY_MAP : "groups"
+    BUSINESSES ||--o{ BUSINESS_TAGS : "tagged"
+    TAGS ||--o{ BUSINESS_TAGS : "applied to"
+
+    FEATURES |o--o{ CONTACT_TYPES : "gates"
+    CONTACT_TYPES ||--o{ CONTACT_TYPE_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ CONTACT_TYPE_TRANSLATIONS : "text in"
+    CONTACT_TYPES ||--o{ CONTACT_METHODS : "kind of"
+    BUSINESSES ||--o{ CONTACT_METHODS : "reachable by"
+    BUSINESS_BRANCHES |o--o{ CONTACT_METHODS : "branch scope"
+
+    BUSINESSES ||--o{ BUSINESS_MEDIA : "shows"
+    BUSINESS_BRANCHES |o--o{ BUSINESS_MEDIA : "branch scope"
+    BUSINESS_MEDIA ||--o{ BUSINESS_MEDIA_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ BUSINESS_MEDIA_TRANSLATIONS : "text in"
+    BUSINESS_BRANCHES ||--o{ OPENING_HOURS : "opens"
+    BUSINESS_BRANCHES ||--o{ OPENING_HOUR_EXCEPTIONS : "exceptions"
+    BUSINESSES ||--o{ OFFERINGS : "offers"
+    BUSINESS_BRANCHES |o--o{ OFFERINGS : "branch scope"
+    OFFERINGS ||--o{ OFFERING_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ OFFERING_TRANSLATIONS : "text in"
+    OFFERINGS ||--o{ OFFERING_TAGS : "tagged"
+    TAGS ||--o{ OFFERING_TAGS : "applied to"
+
+    BUSINESSES ||--o{ BUSINESS_MEMBERS : "has"
+    USERS ||--o{ BUSINESS_MEMBERS : "member of"
+    BUSINESS_MEMBERS ||--o{ BUSINESS_BRANCH_ACCESS : "limited to"
+    BUSINESS_BRANCHES ||--o{ BUSINESS_BRANCH_ACCESS : "accessible by"
+    BUSINESSES ||--o{ BUSINESS_VERIFICATIONS : "verified by"
+    USERS ||--o{ BUSINESS_VERIFICATIONS : "requests"
+    BUSINESS_VERIFICATIONS ||--o{ BUSINESS_VERIFICATION_FILES : "evidence"
+
+    BUSINESSES ||--o{ REVIEWS : "reviewed in"
+    BUSINESS_BRANCHES |o--o{ REVIEWS : "about branch"
+    USERS ||--o{ REVIEWS : "writes"
+    REVIEWS ||--o| REVIEW_REPLIES : "answered by"
+    USERS ||--o{ REVIEW_REPLIES : "writes"
+    REPORT_REASONS ||--o{ REPORT_REASON_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ REPORT_REASON_TRANSLATIONS : "text in"
+    REPORT_REASONS ||--o{ REPORTS : "reason of"
+    USERS |o--o{ REPORTS : "files"
+    BUSINESSES |o--o{ REPORTS : "about business"
+    REVIEWS |o--o{ REPORTS : "about review"
+    BUSINESS_MEDIA |o--o{ REPORTS : "about media"
+    CONTACT_METHODS |o--o{ REPORTS : "about contact"
+
+    FEATURES ||--o{ FEATURE_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ FEATURE_TRANSLATIONS : "text in"
+    SUBSCRIPTION_PLANS ||--o{ SUBSCRIPTION_PLAN_TRANSLATIONS : "has"
+    LANGUAGES ||--o{ SUBSCRIPTION_PLAN_TRANSLATIONS : "text in"
+    SUBSCRIPTION_PLANS ||--o{ PLAN_FEATURES : "includes"
+    FEATURES ||--o{ PLAN_FEATURES : "valued in"
+    BUSINESSES ||--o{ BUSINESS_FEATURE_OVERRIDES : "gets"
+    FEATURES ||--o{ BUSINESS_FEATURE_OVERRIDES : "overridden"
+    BUSINESSES ||--o{ BUSINESS_SUBSCRIPTIONS : "subscribes"
+    SUBSCRIPTION_PLANS ||--o{ BUSINESS_SUBSCRIPTIONS : "plan of"
+    BUSINESSES ||--o{ BUSINESS_STATS_DAILY : "measured"
+
+    LANGUAGES ||--o{ SEARCH_INDEX_STATUS : "indexed in"
+    LANGUAGES |o--o{ SEARCH_QUERY_LOG : "query language"
+    BUSINESSES |o--o{ SEARCH_QUERY_LOG : "clicked"
+    LANGUAGES ||--o{ SLUG_REDIRECTS : "slug in"
+    USERS |o--o{ AUDIT_LOGS : "acts"
